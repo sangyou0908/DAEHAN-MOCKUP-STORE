@@ -18,6 +18,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/" className="rounded-lg px-3 py-2.5 text-sm text-muted hover:bg-soft">새 목업 만들기</Link>
           <Suspense fallback={<span className="ml-auto" />}><HeaderNav /></Suspense>
         </header>
+        <p className="mx-auto w-[min(1192px,91%)] rounded-xl bg-soft px-4 py-2 text-sm text-muted">
+          <b className="text-ink">시험 버전</b> · 지금 만들어지는 사진은 실제 AI 결과가 아니라 예시 장면이에요.
+        </p>
         <main className="mx-auto w-[min(1192px,91%)] pb-20">
           <Suspense fallback={<p className="pt-12 text-muted">불러오는 중…</p>}>{children}</Suspense>
         </main>
