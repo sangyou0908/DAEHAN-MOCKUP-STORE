@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { mockFinished, STATUS_LABEL, type JobStatus } from "@/lib/generation/mock";
+import { mockFinished, settleMockJob, STATUS_LABEL, type JobStatus } from "@/lib/generation/mock";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JobActions } from "../job-actions";
@@ -18,16 +18,15 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   if (!job) notFound();
 
   let status = job.status as JobStatus;
-  // mock 공급자: 일정 시간이 지나면 검수 단계로 넘긴다. 2단계에서 실제 생성 콜백으로 대체.
+  let photos = job.cuts?.length ?? 0;
+  // mock 공급자: 일정 시간이 지나면 사진 한 장을 만들고 검수 단계로 넘긴다. 2단계에서 실제 생성 콜백으로 대체.
   if (status === "generating" && mockFinished(job.created_at)) {
-    const db = supabaseAdmin();
-    await db.from("jobs").update({ status: "reviewing", updated_at: new Date().toISOString() }).eq("id", id);
-    await db.from("generation_requests").update({ state: "reviewing" }).eq("job_id", id);
-    status = "reviewing";
+    const outcome = await settleMockJob(supabaseAdmin(), id, job.conditions);
+    if (outcome !== "failed") status = "reviewing";
+    if (outcome === "created") photos += 1;
   }
   const c = job.conditions as Record<string, string | null>;
   const chips = [c.industry, c.subIndustry, c.mood, c.space, c.composition, c.time, c.material].filter((x) => x && x !== "자동");
-  const photos = job.cuts?.length ?? 0;
 
   return (
     <section className="pt-6">
