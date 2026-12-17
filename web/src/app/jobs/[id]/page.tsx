@@ -5,11 +5,13 @@ import { mockFinished, settleMockJob, STATUS_LABEL, type JobStatus } from "@/lib
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
 import { JobActions } from "../job-actions";
+import { Editor } from "./editor/editor";
+import { loadEditorState } from "./editor-actions";
 import { Poll } from "./poll";
 
 export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const { id } = await params;
-  await requireUser(`/jobs/${id}`);
+  const user = await requireUser(`/jobs/${id}`);
   const s = await supabaseServer();
   // RLS: 다른 계정의 작업이면 행이 보이지 않아 404와 같다(F31).
   // jobs↔cuts는 FK가 둘(cuts.job_id, jobs.base_cut_id)이라 임베드에 관계 이름을 지정해야 한다.
@@ -27,6 +29,25 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   }
   const c = job.conditions as Record<string, string | null>;
   const chips = [c.industry, c.subIndustry, c.mood, c.space, c.composition, c.time, c.material].filter((x) => x && x !== "자동");
+  const details = (
+    <>
+      <p className="text-muted">{chips.join(" · ")}</p>
+      {c.note && <p className="mt-2 text-muted">“{c.note}”</p>}
+      <JobActions id={job.id} name={job.name} photos={photos} redirectAfterDelete />
+    </>
+  );
+
+  let loadError: string | null = null;
+  if (photos > 0 && (status === "reviewing" || status === "ready")) {
+    const editor = await loadEditorState(id);
+    if (editor.ok && editor.cuts.length) {
+      return (
+        <Editor initial={{ job: editor.job, cuts: editor.cuts, logos: editor.logos }} jobName={job.name}
+          statusLabel={STATUS_LABEL[status]} userId={user.id} details={details} />
+      );
+    }
+    loadError = editor.ok ? "편집할 사진을 찾을 수 없어요." : editor.error;
+  }
 
   return (
     <section className="pt-6">
@@ -44,18 +65,21 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               <p className="text-muted">이 화면을 나가도 ‘내 작업’에서 현재 상태를 찾을 수 있어요.</p>
               <Poll />
             </>
+          ) : loadError ? (
+            <>
+              <h2 className="text-[22px] font-semibold">편집 화면을 열지 못했어요</h2>
+              <p role="alert" className="mt-2 text-accent">{loadError}</p>
+            </>
           ) : (
             <>
               <h2 className="text-[22px] font-semibold">검토 대기</h2>
-              <p className="mt-2 text-muted">생성이 끝났어요. 결과 검토와 합성 면 지정, 로고 편집은 다음 개발 단계에서 이어져요.</p>
+              <p className="mt-2 text-muted">생성이 끝나면 이곳에서 합성 면을 지정하고 로고를 편집해요.</p>
             </>
           )}
         </div>
         <aside className="rounded-[18px] border border-line bg-surface p-6">
           <h2 className="text-[17px] font-semibold">{c.target}</h2>
-          <p className="my-2 text-muted">{chips.join(" · ")}</p>
-          {c.note && <p className="text-muted">“{c.note}”</p>}
-          <JobActions id={job.id} name={job.name} photos={photos} redirectAfterDelete />
+          <div className="my-2">{details}</div>
         </aside>
       </div>
     </section>
